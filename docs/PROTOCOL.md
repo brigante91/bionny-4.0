@@ -136,13 +136,25 @@ Coppia `(0, 0)` = nessuna misura. **Verificato** (ora 12: 97/97 = valore mostrat
 
 Risposta `BC 27 01 00 BF 40 00` (corpo di un byte a zero) quando non c'e' sonno registrato. Il formato dei segmenti non
 e' ancora decodificato; l'app salva i segmenti come `{start, end, type, duration}` (vedi `FIREBASE.md`) e calcola
-lo sleep score lato app. Altri tipi (`0x25`, `0x26`, `0x2B`) rispondono con lo stesso corpo vuoto.
+lo sleep score lato app. Altri tipi (`0x25`, `0x26`, `0x2B`) rispondono con lo stesso corpo vuoto. Con payload `00`
+o `01` al posto di `FF` la risposta e' `BC 27 01 00 3E 81 02` (corpo `02`).
+
+Lo SDK contiene anche un protocollo del sonno "vecchio" (comando `0x44 <giorni fa> 0F 00 5F 01`, stesso schema dei
+passi), scelto in base al flag `newSleepProtocol` della fascia: su questo modello risponde `C4 EE` (non supportato),
+quindi il sonno passa solo dal canale big data. Da verificare dopo una notte reale **prima** che il telefono
+sincronizzi (non e' noto se la fascia svuota il sonno dopo la lettura dell'app).
 
 ## 6. Cose che non abbiamo trovato
 
-- **Storico pressione automatico**: i comandi `0x0D`, `0x0E`, `0x0F`, `0x13`, `0x14` non restituiscono un elenco di
-  misure. Nel cloud dell'app compaiono solo le misure fatte a mano.
-- **Temperatura cutanea**: nessun comando funzionante.
+- **Storico pressione automatico**: lo SDK dell'app costruisce la richiesta come `14 <timestamp 4 byte> 00 32`
+  (6 byte di payload, letto dallo smali). Provata con mezzanotte UTC e locale: **nessuna risposta**, nemmeno un errore.
+  I comandi `0x0D`, `0x0E`, `0x0F`, `0x13` non restituiscono un elenco di misure. Nel cloud dell'app compaiono solo
+  le misure fatte a mano.
+- **Temperatura cutanea**: lo SDK prevede `3C` come interrogazione di supporto ("read_temperature_support") e poi due
+  richieste ("interval" e "file"). `3C` risponde `3C 00 40 00 20 ...` (nessun errore, significato dei byte non
+  decodificato); il comando `0x17` risponde errore (`97 EE`); la richiesta big data `BC 25 01 00 .. <payload>` risponde
+  con corpo `02` (payload 0, 1, 2) o `00` (payload `FF`): nessun dato. Il comando `0x74` (impostazione automatica) e'
+  non supportato. Conclusione provvisoria: nessuna serie di temperatura registrata.
 - **Formato dei segmenti di sonno** sul canale big data.
 - Il comando `0x0D` risponde con un pacchetto che sembra contenere dati di profilo: non e' documentato qui.
 
