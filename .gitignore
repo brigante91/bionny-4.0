@@ -1,0 +1,17 @@
+# Dati personali e segreti: non vanno mai nel repository
+*.db
+*.sqlite
+out/
+raw/
+firebase.json
+*.apk
+*.xapk
+*.so
+*.dex
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
