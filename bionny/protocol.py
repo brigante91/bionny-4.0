@@ -185,6 +185,39 @@ def decode_spo2(raw: bytes, oggi: dt.date) -> list[tuple[dt.date, int, int, int]
     return righe
 
 
+SLEEP_STAGES = {2: "leggero", 3: "profondo", 4: "rem", 5: "sveglio"}  # 2/3/4 verificati; 5 presunto
+
+
+def decode_sleep(raw: bytes, oggi: dt.date) -> list[dict]:
+    """Big data sonno: BC 27 len(2) crc(2) + corpo.
+    Corpo: [n giorni], poi per giorno: giorni_fa, lunghezza, inizio (2 LE, minuti dalla mezzanotte),
+    fine (2 LE), coppie (fase, minuti). Se inizio > fine la notte e' iniziata il giorno prima."""
+    if len(raw) < 7 or raw[0] != BIG_MAGIC or raw[1] != BIG_SLEEP:
+        return []
+    corpo = raw[6:6 + int.from_bytes(raw[2:4], "little")]
+    notti, i = [], 1
+    for _ in range(corpo[0] if corpo else 0):
+        if i + 6 > len(corpo):
+            break
+        giorni_fa, lung = corpo[i], corpo[i + 1]
+        blocco = corpo[i + 2:i + 2 + lung]
+        i += 2 + lung
+        ini = int.from_bytes(blocco[0:2], "little")
+        fin = int.from_bytes(blocco[2:4], "little")
+        sveglia = oggi - dt.timedelta(days=giorni_fa)
+        base = dt.datetime.combine(sveglia, dt.time())
+        t_ini = base + dt.timedelta(minutes=ini) - (dt.timedelta(days=1) if ini > fin else dt.timedelta())
+        fasi, t = [], t_ini
+        for k in range(4, len(blocco) - 1, 2):
+            fase, minuti = blocco[k], blocco[k + 1]
+            fasi.append({"inizio": t, "fase": SLEEP_STAGES.get(fase, str(fase)), "codice": fase, "minuti": minuti})
+            t += dt.timedelta(minutes=minuti)
+        totali = {n: sum(f["minuti"] for f in fasi if f["codice"] == c) for c, n in SLEEP_STAGES.items()}
+        notti.append({"data": sveglia, "inizio": t_ini, "fine": base + dt.timedelta(minutes=fin),
+                      "minuti": sum(f["minuti"] for f in fasi), **totali, "fasi": fasi})
+    return notti
+
+
 def decode_live(pacchetti: list[bytes], kind: int) -> dict | None:
     """Misura live (CMD_LIVE_START). Nei primi ~13-25 s arrivano solo campioni grezzi; poi il byte 3 e'
     la FC (bpm) e, per kind=LIVE_BP, i byte 4 e 5 sono sistolica e diastolica (STIMA non validata)."""

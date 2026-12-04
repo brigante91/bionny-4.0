@@ -94,6 +94,10 @@ class Band:
     async def spo2(self):
         return P.decode_spo2(await self.big_data(P.BIG_SPO2), dt.date.today())
 
+    async def sleep(self):
+        """Ultima notte registrata (la fascia restituisce solo il sonno principale, non i pisolini)."""
+        return P.decode_sleep(await self.big_data(P.BIG_SLEEP), dt.date.today())
+
     async def live(self, kind: int = P.LIVE_HR, secondi: int = 40):
         """Misura in tempo reale. Fascia ferma e aderente; la pressione e' una stima non validata."""
         self.rx.clear()

@@ -16,7 +16,7 @@ via Bluetooth Low Energy, senza passare dal telefono né dal cloud, e per docume
 
 - Trova la fascia, elenca i servizi GATT (sola lettura).
 - Scarica e decodifica: **batteria, frequenza cardiaca (5 min), HRV e stress (30 min), SpO2 (orario), passi (slot da
-  15 min)** e salva tutto in un file SQLite locale.
+  15 min), sonno (fasi leggero, profondo, REM)** e salva tutto in un file SQLite locale.
 - Misure in tempo reale: **frequenza cardiaca** e **pressione (stima)**.
 - Documenta il protocollo con tutti i codici comando verificati (`docs/PROTOCOL.md`).
 - Strumento opzionale per leggere i **propri** dati dal cloud dell'app (Firebase) e usarli come riferimento per
@@ -76,6 +76,8 @@ l'ora della fascia (necessaria per interpretare gli slot) e non cancella nulla d
 | `spo2` | `data`, `ora`, `min_pct`, `max_pct` | una riga per ora con misura |
 | `live` | `ts`, `tipo`, `bpm`, `sistolica`, `diastolica` | misure a richiesta (pressione = stima) |
 | `battery` | `ts`, `pct`, `in_carica` | |
+| `sleep` | `data`, `inizio`, `fine`, `minuti`, `leggero`, `profondo`, `rem`, `sveglio` | una riga per notte (`data` = giorno del risveglio) |
+| `sleep_stages` | `inizio`, `fase`, `codice`, `minuti` | le singole fasi della notte |
 
 ## Come funziona, in breve
 
@@ -101,12 +103,13 @@ Tre dettagli che fanno la differenza (scoperti per confronto con i dati dell'app
 | Stress | `37 <giorni fa>` | header `37 00 n 1E`, poi 12 + 13 valori |
 | HRV | `39 <giorni fa>` | idem |
 | SpO2 orario (big data) | `BC 2A 01 00 FF 00 FF` | `BC 2A len crc` + blocchi da 49 byte |
+| Sonno (big data) | `BC 27 01 00 FF 00 FF` | inizio/fine in minuti + coppie (fase, minuti): 2 leggero, 3 profondo, 4 REM |
 | Misura live | `69 <1=FC, 2=pressione> 01`, stop `6A <tipo> 00 00` | byte 3 = FC, byte 4/5 = pressione |
 | Impostazioni auto | `16`, `2C`, `36`, `38`, `0C` con `<cmd> 01` (lettura) o `<cmd> 02 01 ...` (scrittura) | vedi `docs/PROTOCOL.md` |
 | Non supportato | es. `74` (temperatura) | `F4 EE ...` (codice con bit alto + `EE`) |
 
-La tabella completa, con i layout bit per bit e quello che **non** abbiamo trovato (storico pressione, temperatura,
-formato dei segmenti di sonno), è in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
+La tabella completa, con i layout bit per bit e quello che **non** abbiamo trovato (storico pressione, temperatura),
+è in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
 ## Struttura del repository
 
@@ -142,7 +145,8 @@ I file prodotti (`out/`, `*.db`, `firebase.json`) contengono dati personali e so
 
 ## Cosa manca
 
-- Decodifica del **sonno** dal canale big data (l'app calcola lo sleep score da segmenti che la fascia fornisce).
+- Codice della fase **sveglio** nel sonno (presunto `5`, non ancora osservato) e i brevi riposi diurni, che la fascia
+  non restituisce.
 - Storico automatico della **pressione**, se esiste.
 - Temperatura cutanea: il sensore non sembra presente su questo modello.
 - Formule di sleep score, recovery e strain dell'app (Dart compilato).

@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS spo2    (data TEXT NOT NULL, ora INTEGER NOT NULL, mi
                                     PRIMARY KEY (data, ora));
 CREATE TABLE IF NOT EXISTS live    (ts TEXT PRIMARY KEY, tipo TEXT, bpm INTEGER, sistolica INTEGER, diastolica INTEGER);
 CREATE TABLE IF NOT EXISTS battery (ts TEXT PRIMARY KEY, pct INTEGER, in_carica INTEGER);
+CREATE TABLE IF NOT EXISTS sleep   (data TEXT PRIMARY KEY, inizio TEXT, fine TEXT, minuti INTEGER, leggero INTEGER,
+                                    profondo INTEGER, rem INTEGER, sveglio INTEGER);
+CREATE TABLE IF NOT EXISTS sleep_stages (inizio TEXT PRIMARY KEY, fase TEXT, codice INTEGER, minuti INTEGER);
 """
 
 
@@ -36,3 +39,12 @@ def salva_passi(con, righe) -> None:
 def salva_spo2(con, righe) -> None:
     con.executemany("INSERT OR REPLACE INTO spo2 VALUES (?,?,?,?)",
                     [(g.isoformat(), h, a, b) for g, h, a, b in righe])
+
+
+def salva_sonno(con, notti) -> None:
+    f = lambda t: t.isoformat(sep=" ", timespec="minutes")  # noqa: E731
+    con.executemany("INSERT OR REPLACE INTO sleep VALUES (?,?,?,?,?,?,?,?)",
+                    [(n["data"].isoformat(), f(n["inizio"]), f(n["fine"]), n["minuti"], n["leggero"],
+                      n["profondo"], n["rem"], n["sveglio"]) for n in notti])
+    con.executemany("INSERT OR REPLACE INTO sleep_stages VALUES (?,?,?,?)",
+                    [(f(x["inizio"]), x["fase"], x["codice"], x["minuti"]) for n in notti for x in n["fasi"]])

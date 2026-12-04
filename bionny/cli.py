@@ -40,8 +40,12 @@ async def _sync(a):
             dati["stress"] += await b.stress(k)
             dati["hrv"] += await b.hrv(k)
         dati["spo2"] = await b.spo2()
+        dati["sleep"] = await b.sleep()
     print(f"Batteria: {bat[0]}%" if bat else "Batteria: n/d")
     print({k: len(v) for k, v in dati.items()})
+    for n in dati["sleep"]:
+        print(f"Sonno {n['inizio']:%d/%m %H:%M} -> {n['fine']:%H:%M}: {n['minuti']} min "
+              f"(leggero {n['leggero']}, profondo {n['profondo']}, REM {n['rem']}, sveglio {n['sveglio']})")
     if a.dry_run:
         print("Anteprima: nessuna scrittura (--dry-run).")
         return
@@ -52,6 +56,7 @@ async def _sync(a):
         storage.salva_serie(con, "hrv", dati["hrv"])
         storage.salva_passi(con, dati["steps"])
         storage.salva_spo2(con, dati["spo2"])
+        storage.salva_sonno(con, dati["sleep"])
         if bat:
             con.execute("INSERT OR REPLACE INTO battery VALUES (?,?,?)",
                         (dt.datetime.now().isoformat(sep=" ", timespec="seconds"), bat[0], int(bat[1])))

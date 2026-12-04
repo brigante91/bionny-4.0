@@ -85,6 +85,24 @@ class TestBig(unittest.TestCase):
         self.assertEqual(r, [(dt.date(2026, 12, 3), 12, 96, 98)])
 
 
+class TestSleep(unittest.TestCase):
+    def test_sleep(self):
+        # notte sintetica 23:00 -> 06:30: leggero 60, profondo 90, REM 30, sveglio 10, leggero 200 + 60
+        fasi = bytes([2, 60, 3, 90, 4, 30, 5, 10, 2, 200, 2, 60])
+        blocco = (23 * 60).to_bytes(2, "little") + (6 * 60 + 30).to_bytes(2, "little") + fasi
+        corpo = bytes([1, 0, len(blocco)]) + blocco
+        raw = bytes([0xBC, 0x27]) + len(corpo).to_bytes(2, "little") + b"\x00\x00" + corpo
+        (n,) = P.decode_sleep(raw, dt.date(2026, 1, 2))
+        self.assertEqual(n["inizio"], dt.datetime(2026, 1, 1, 23, 0))
+        self.assertEqual(n["fine"], dt.datetime(2026, 1, 2, 6, 30))
+        self.assertEqual(n["minuti"], 450)
+        self.assertEqual((n["leggero"], n["profondo"], n["rem"], n["sveglio"]), (320, 90, 30, 10))
+        self.assertEqual(n["fasi"][1]["inizio"], dt.datetime(2026, 1, 2, 0, 0))
+
+    def test_sleep_vuoto(self):
+        self.assertEqual(P.decode_sleep(bytes.fromhex("bc270100bf4000"), dt.date(2026, 1, 2)), [])
+
+
 class TestLive(unittest.TestCase):
     def test_live_bp(self):
         pp = [pk(0x69, 2, 0, 0, 0, 0, 0x7E, 3), pk(0x69, 2, 0, 61, 113, 75)]

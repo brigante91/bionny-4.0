@@ -134,15 +134,36 @@ Coppia `(0, 0)` = nessuna misura. **Verificato** (ora 12: 97/97 = valore mostrat
 
 ### 5.2 Sonno (`tipo = 0x27`)
 
-Risposta `BC 27 01 00 BF 40 00` (corpo di un byte a zero) quando non c'e' sonno registrato. Il formato dei segmenti non
-e' ancora decodificato; l'app salva i segmenti come `{start, end, type, duration}` (vedi `FIREBASE.md`) e calcola
-lo sleep score lato app. Altri tipi (`0x25`, `0x26`, `0x2B`) rispondono con lo stesso corpo vuoto. Con payload `00`
-o `01` al posto di `FF` la risposta e' `BC 27 01 00 3E 81 02` (corpo `02`).
+Richiesta `BC 27 01 00 FF 00 FF`. **Verificato**: una notte reale decodificata coincide segmento per segmento (orari,
+fasi, minuti) con i `sleepSegments` salvati dall'app su Firebase.
 
-Lo SDK contiene anche un protocollo del sonno "vecchio" (comando `0x44 <giorni fa> 0F 00 5F 01`, stesso schema dei
-passi), scelto in base al flag `newSleepProtocol` della fascia: su questo modello risponde `C4 EE` (non supportato),
-quindi il sonno passa solo dal canale big data. Da verificare dopo una notte reale **prima** che il telefono
-sincronizzi (non e' noto se la fascia svuota il sonno dopo la lettura dell'app).
+Corpo:
+
+| Offset | Contenuto |
+|---|---|
+| 0 | numero di giorni presenti |
+| per ogni giorno: | |
+| +0 | giorni fa (0 = notte terminata oggi) |
+| +1 | lunghezza `L` del blocco che segue |
+| +2..3 | inizio del sonno, minuti dalla mezzanotte locale (LE); se maggiore della fine, e' del giorno prima |
+| +4..5 | fine del sonno (risveglio), minuti dalla mezzanotte locale (LE) |
+| +6.. | `(L - 4) / 2` coppie `(fase, minuti)`, consecutive a partire dall'inizio |
+
+Fasi: `2` = leggero, `3` = profondo, `4` = REM (verificati con i totali dell'app), `5` = sveglio (presunto, non ancora
+osservato). La somma dei minuti coincide con la durata fine - inizio.
+
+Esempio sintetico: `01 00 0C 64 05 86 01 02 3C 03 5A 04 1E 05 0A` = 1 giorno, oggi, inizio 1380 (23:00 del giorno
+prima), fine 390 (06:30), poi leggero 60, profondo 90, REM 30, sveglio 10 (manca il resto per brevita').
+
+Note:
+- Senza sonno registrato la risposta e' `BC 27 01 00 BF 40 00` (corpo `00`). Con payload `00` o `01` al posto di `FF`
+  il corpo e' `02`.
+- La fascia restituisce **solo la notte principale**: i brevi riposi diurni che l'app mostra non compaiono (l'app
+  li ricava altrove o li calcola).
+- La fascia **non cancella** il sonno dopo la sincronizzazione dell'app: rileggendolo dopo, la notte e' ancora presente.
+- Il punteggio del sonno (`sleepScore`) e l'efficienza sono calcolati dall'app.
+- Lo SDK contiene anche un protocollo del sonno "vecchio" (comando `0x44 <giorni fa> 0F 00 5F 01`, stesso schema dei
+  passi), scelto in base al flag `newSleepProtocol` della fascia: su questo modello risponde `C4 EE` (non supportato).
 
 ## 6. Cose che non abbiamo trovato
 
@@ -155,7 +176,6 @@ sincronizzi (non e' noto se la fascia svuota il sonno dopo la lettura dell'app).
   decodificato); il comando `0x17` risponde errore (`97 EE`); la richiesta big data `BC 25 01 00 .. <payload>` risponde
   con corpo `02` (payload 0, 1, 2) o `00` (payload `FF`): nessun dato. Il comando `0x74` (impostazione automatica) e'
   non supportato. Conclusione provvisoria: nessuna serie di temperatura registrata.
-- **Formato dei segmenti di sonno** sul canale big data.
 - Il comando `0x0D` risponde con un pacchetto che sembra contenere dati di profilo: non e' documentato qui.
 
 ## 7. Note pratiche
