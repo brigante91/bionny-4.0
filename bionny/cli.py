@@ -46,6 +46,8 @@ async def _sync(a):
     for n in dati["sleep"]:
         print(f"Sonno {n['inizio']:%d/%m %H:%M} -> {n['fine']:%H:%M}: {n['minuti']} min "
               f"(leggero {n['leggero']}, profondo {n['profondo']}, REM {n['rem']}, sveglio {n['sveglio']})")
+    for x in b.avvisi:
+        print(f"ATTENZIONE, dati incompleti: {x}")
     if a.dry_run:
         print("Anteprima: nessuna scrittura (--dry-run).")
         return

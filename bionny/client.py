@@ -38,6 +38,7 @@ class Band:
         self._c = BleakClient(dev, timeout=20)
         self.rx: list[bytes] = []
         self.big = bytearray()
+        self.avvisi: list[str] = []  # risposte incomplete (pacchetti persi)
 
     async def __aenter__(self):
         await self._c.connect()
@@ -48,7 +49,7 @@ class Band:
     async def __aexit__(self, *exc):
         await self._c.disconnect()
 
-    async def _chiedi(self, p: bytes, cmd: int, attesa: float = 3.0) -> list[bytes]:
+    async def _chiedi(self, p: bytes, cmd: int, attesa: float = 3.0, nome: str = "") -> list[bytes]:
         """Invia p e raccoglie le risposte con byte 0 == cmd: si ferma appena sono complete, altrimenti
         (header assente o pacchetti persi) quando non arrivano altri pacchetti."""
         self.rx.clear()
@@ -65,30 +66,36 @@ class Band:
                 visti, t = n, max(0.0, attesa - 1.2)
             if n >= 1 and t >= attesa:
                 break
-        return [r for r in self.rx if r[0] == cmd]
+        risposte = [r for r in self.rx if r[0] == cmd]
+        manca = P.missing(risposte)
+        if manca:
+            self.avvisi.append(f"{nome or hex(cmd)} ({manca})")
+        return risposte
 
     async def battery(self):
-        r = await self._chiedi(P.pkt(P.CMD_BATTERY), P.CMD_BATTERY, 1.5)
+        r = await self._chiedi(P.pkt(P.CMD_BATTERY), P.CMD_BATTERY, 1.5, "batteria")
         return P.decode_battery(r[0]) if r else None
 
     async def set_time(self, now: dt.datetime | None = None):
-        await self._chiedi(P.set_time(now or dt.datetime.now()), P.CMD_SET_TIME, 1.5)
+        await self._chiedi(P.set_time(now or dt.datetime.now()), P.CMD_SET_TIME, 1.5, "impostazione ora")
 
     async def hr_log(self, giorno: dt.date):
-        return P.decode_hr_log(await self._chiedi(P.req_hr_log(giorno), P.CMD_HR_LOG), giorno)
+        return P.decode_hr_log(await self._chiedi(P.req_hr_log(giorno), P.CMD_HR_LOG, nome=f"FC {giorno}"), giorno)
 
     async def steps(self, giorni_fa: int = 0):
-        return P.decode_steps(await self._chiedi(P.req_steps(giorni_fa), P.CMD_STEPS, 2.5))
+        return P.decode_steps(await self._chiedi(P.req_steps(giorni_fa), P.CMD_STEPS, 2.5, f"passi {dt.date.today() - dt.timedelta(days=giorni_fa)}"))
 
     async def stress(self, giorni_fa: int = 0):
         g = dt.date.today() - dt.timedelta(days=giorni_fa)
-        return P.decode_series(await self._chiedi(P.req_series(P.CMD_STRESS_LOG, giorni_fa), P.CMD_STRESS_LOG, 2.5), g)
+        return P.decode_series(await self._chiedi(P.req_series(P.CMD_STRESS_LOG, giorni_fa), P.CMD_STRESS_LOG, 2.5,
+                                                  f"stress {g}"), g)
 
     async def hrv(self, giorni_fa: int = 0):
         g = dt.date.today() - dt.timedelta(days=giorni_fa)
-        return P.decode_series(await self._chiedi(P.req_series(P.CMD_HRV_LOG, giorni_fa), P.CMD_HRV_LOG, 2.5), g)
+        return P.decode_series(await self._chiedi(P.req_series(P.CMD_HRV_LOG, giorni_fa), P.CMD_HRV_LOG, 2.5,
+                                                  f"HRV {g}"), g)
 
-    async def big_data(self, tipo: int, attesa: float = 4.0) -> bytes:
+    async def big_data(self, tipo: int, attesa: float = 4.0, nome: str = "") -> bytes:
         """Si ferma quando e' arrivata tutta la lunghezza dichiarata, al massimo dopo `attesa` secondi."""
         self.big.clear()
         await self._c.write_gatt_char(P.BIG_WRITE, P.req_big(tipo), response=False)
@@ -96,14 +103,17 @@ class Band:
         while t < attesa and not P.big_complete(self.big):
             await asyncio.sleep(0.05)
             t += 0.05
+        manca = P.big_missing(self.big)
+        if manca:
+            self.avvisi.append(f"{nome or hex(tipo)} ({manca})")
         return bytes(self.big)
 
     async def spo2(self):
-        return P.decode_spo2(await self.big_data(P.BIG_SPO2), dt.date.today())
+        return P.decode_spo2(await self.big_data(P.BIG_SPO2, nome="SpO2"), dt.date.today())
 
     async def sleep(self):
         """Ultima notte registrata (la fascia restituisce solo il sonno principale, non i pisolini)."""
-        return P.decode_sleep(await self.big_data(P.BIG_SLEEP), dt.date.today())
+        return P.decode_sleep(await self.big_data(P.BIG_SLEEP, nome="sonno"), dt.date.today())
 
     async def live(self, kind: int = P.LIVE_HR, secondi: int = 40):
         """Misura in tempo reale. Fascia ferma e aderente; la pressione e' una stima non validata."""

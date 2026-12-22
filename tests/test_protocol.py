@@ -99,6 +99,39 @@ class TestCompleta(unittest.TestCase):
         self.assertFalse(P.big_complete(b""))
 
 
+class TestPersi(unittest.TestCase):
+    G = dt.date(2026, 12, 3)
+
+    def test_missing(self):
+        pp = [pk(0x37, 0, 5, 30)] + [pk(0x37, i) for i in range(1, 5)]
+        self.assertIsNone(P.missing(pp))
+        self.assertEqual(P.missing(pp[:-1]), "4 pacchetti su 5")
+        self.assertEqual(P.missing(pp[1:]), "header mancante")
+        self.assertEqual(P.missing([]), "nessuna risposta")
+        self.assertIsNone(P.missing([pk(0x37, 0xFF)]))
+        self.assertEqual(P.missing([pk(0x43, 0xF0, 2, 1), pk(0x43, 0x26, 0x12, 0x03, 48, 0, 2)]), "1 pacchetti su 2")
+
+    def test_big_missing(self):
+        self.assertIsNone(P.big_missing(bytes.fromhex("bc270100bf4000")))
+        self.assertEqual(P.big_missing(bytes.fromhex("bc270100bf40")), "6 byte su 7")
+        self.assertEqual(P.big_missing(b""), "nessuna risposta")
+
+    def test_orari_con_pacchetto_perso(self):
+        for cmd, passo, dec in ((0x15, 5, P.decode_hr_log), (0x37, 30, P.decode_series)):
+            pp = [pk(cmd, 0, 5, passo)] + [pk(cmd, i, *([10 * i] * 13)) for i in range(1, 4)]
+            tutti = dict(dec(pp, self.G))
+            for perso in (1, 2):
+                parziali = dict(dec([p for p in pp if p[1] != perso], self.G))
+                self.assertEqual(parziali, {t: v for t, v in tutti.items() if v != 10 * perso})
+            self.assertEqual(dict(dec(pp + [pp[1]], self.G)), tutti)   # un duplicato non sposta gli orari
+
+    def test_big_troncati_scartati(self):
+        spo2 = bytes([0xBC, 0x2A]) + (98).to_bytes(2, "little") + bytes(2) + bytes([0] + [97] * 48)
+        self.assertEqual(P.decode_spo2(spo2, self.G), [])
+        sonno = bytes([0xBC, 0x27, 13, 0, 0, 0, 1, 0, 8, 100, 5, 134, 1, 2, 60])
+        self.assertEqual(P.decode_sleep(sonno, self.G), [])
+
+
 class TestBig(unittest.TestCase):
     def test_spo2(self):
         blocco = bytearray(49)

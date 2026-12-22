@@ -127,7 +127,41 @@ def big_complete(raw: bytes) -> bool:
     return len(raw) >= 6 and len(raw) >= 6 + int.from_bytes(raw[2:4], "little")
 
 
+def missing(pacchetti: list[bytes]) -> str | None:
+    """None se la risposta e' completa, altrimenti una descrizione di cio' che manca."""
+    if response_complete(pacchetti):
+        return None
+    if not pacchetti:
+        return "nessuna risposta"
+    p = pacchetti[0]
+    passi = p[0] == CMD_STEPS
+    if p[1] != (0xF0 if passi else 0):
+        return "header mancante"
+    ricevuti = len({x[5] for x in pacchetti[1:]}) if passi else len({x[1] for x in pacchetti})
+    return f"{ricevuti} pacchetti su {p[2]}"
+
+
+def big_missing(raw: bytes) -> str | None:
+    """Come `missing`, per il canale big data."""
+    if big_complete(raw):
+        return None
+    if not raw:
+        return "nessuna risposta"
+    return f"{len(raw)} byte" + (f" su {6 + int.from_bytes(raw[2:4], 'little')}" if len(raw) >= 6 else "")
+
+
 # ---------- decodifica ----------
+def _valori_per_slot(pacchetti: list[bytes], primo: int) -> list[int]:
+    """Valori in ordine di slot: il pacchetto 1 ne contiene `primo`, i successivi 13.
+    Un pacchetto perso vale zeri (= nessun campione), cosi' i valori seguenti restano all'ora giusta."""
+    per_seq = {p[1]: p for p in pacchetti if p[1] not in (0, 0xFF)}
+    valori: list[int] = []
+    for seq in range(1, max(per_seq, default=0) + 1):
+        n = primo if seq == 1 else 13
+        valori += list(per_seq[seq][15 - n:15]) if seq in per_seq else [0] * n
+    return valori
+
+
 def decode_battery(p: bytes) -> tuple[int, bool]:
     """Risposta a CMD_BATTERY: (percentuale, in_carica)."""
     return p[1], bool(p[2])
@@ -142,14 +176,8 @@ def decode_hr_log(pacchetti: list[bytes], giorno: dt.date) -> list[tuple[dt.date
     Seq >= 2: 13 valori. Valore 0 = nessun campione. Lo slot i vale l'ora LOCALE i*intervallo dalla mezzanotte."""
     if not pacchetti or pacchetti[0][1] == 0xFF:
         return []
-    intervallo, valori = 5, []
-    for p in sorted((p for p in pacchetti if p[1] != 0xFF), key=lambda p: p[1]):
-        if p[1] == 0:
-            intervallo = p[3] or 5
-        elif p[1] == 1:
-            valori += list(p[6:15])
-        else:
-            valori += list(p[2:15])
+    intervallo = next((p[3] for p in pacchetti if p[1] == 0), 5) or 5
+    valori = _valori_per_slot(pacchetti, 9)
     return [(_slot_time(giorno, i, intervallo), v)
             for i, v in enumerate(valori[: 24 * 60 // intervallo]) if v]
 
@@ -159,14 +187,8 @@ def decode_series(pacchetti: list[bytes], giorno: dt.date) -> list[tuple[dt.date
     seq >= 2: 13 valori (byte 2..14). Confermato confrontando con i dati del cloud dell'app."""
     if not pacchetti or pacchetti[0][1] == 0xFF:
         return []
-    intervallo, valori = 30, []
-    for p in sorted((p for p in pacchetti if p[1] != 0xFF), key=lambda p: p[1]):
-        if p[1] == 0:
-            intervallo = p[3] or 30
-        elif p[1] == 1:
-            valori += list(p[3:15])
-        else:
-            valori += list(p[2:15])
+    intervallo = next((p[3] for p in pacchetti if p[1] == 0), 30) or 30
+    valori = _valori_per_slot(pacchetti, 12)
     return [(_slot_time(giorno, i, intervallo), v)
             for i, v in enumerate(valori[: 24 * 60 // intervallo]) if v]
 
@@ -191,7 +213,7 @@ def decode_steps(pacchetti: list[bytes]) -> list[dict]:
 def decode_spo2(raw: bytes, oggi: dt.date) -> list[tuple[dt.date, int, int, int]]:
     """Big data SpO2: BC 2A len(2) crc(2) + blocchi da 49 byte: [giorni fa] + 24 coppie (min, max) per ora.
     Restituisce (data, ora, min, max) solo per le ore con misura."""
-    if len(raw) < 6 or raw[0] != BIG_MAGIC or raw[1] != BIG_SPO2:
+    if len(raw) < 6 or raw[0] != BIG_MAGIC or raw[1] != BIG_SPO2 or not big_complete(raw):
         return []
     n = int.from_bytes(raw[2:4], "little")
     corpo = raw[6:6 + n]
@@ -213,7 +235,7 @@ def decode_sleep(raw: bytes, oggi: dt.date) -> list[dict]:
     """Big data sonno: BC 27 len(2) crc(2) + corpo.
     Corpo: [n giorni], poi per giorno: giorni_fa, lunghezza, inizio (2 LE, minuti dalla mezzanotte),
     fine (2 LE), coppie (fase, minuti). Se inizio > fine la notte e' iniziata il giorno prima."""
-    if len(raw) < 7 or raw[0] != BIG_MAGIC or raw[1] != BIG_SLEEP:
+    if len(raw) < 7 or raw[0] != BIG_MAGIC or raw[1] != BIG_SLEEP or not big_complete(raw):
         return []
     corpo = raw[6:6 + int.from_bytes(raw[2:4], "little")]
     notti, i = [], 1

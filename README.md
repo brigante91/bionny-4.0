@@ -65,6 +65,9 @@ Misura in tempo reale (fascia ferma e ben aderente al polso, ~40 secondi):
 Tutti i comandi accettano `--indirizzo AA:BB:CC:DD:EE:FF` se preferisci non cercare per nome. Il comando `sync` imposta
 l'ora della fascia (necessaria per interpretare gli slot) e non cancella nulla dalla fascia.
 
+Se qualche pacchetto va perso, `sync` stampa `ATTENZIONE, dati incompleti` con la misura e il giorno: basta ripeterlo. I
+campioni ricevuti restano all'ora giusta; SpO2 e sonno incompleti vengono scartati.
+
 ### Cosa trovi nel database
 
 | Tabella | Colonne | Note |
