@@ -106,6 +106,27 @@ def req_live_stop(kind: int) -> bytes:
     return pkt(CMD_LIVE_STOP, kind, 0, 0)
 
 
+# ---------- fine della risposta ----------
+def response_complete(pacchetti: list[bytes]) -> bool:
+    """True se sono arrivati tutti i pacchetti annunciati dall'header (byte 2).
+    FC, stress e HRV: totale header compreso; passi: soli pacchetti dati; byte 1 = 0xFF: nessun dato."""
+    if not pacchetti:
+        return False
+    p = pacchetti[0]
+    if p[0] in (CMD_SET_TIME, CMD_BATTERY) or p[1] == 0xFF:
+        return True
+    if p[0] == CMD_STEPS:
+        return p[1] == 0xF0 and len({x[5] for x in pacchetti[1:]}) >= p[2]
+    if p[0] in (CMD_HR_LOG, CMD_STRESS_LOG, CMD_HRV_LOG):
+        return p[1] == 0 and p[2] > 0 and len({x[1] for x in pacchetti}) >= p[2]
+    return False
+
+
+def big_complete(raw: bytes) -> bool:
+    """True se e' arrivato tutto il corpo dichiarato dall'intestazione big data (BC tipo len(2) crc(2))."""
+    return len(raw) >= 6 and len(raw) >= 6 + int.from_bytes(raw[2:4], "little")
+
+
 # ---------- decodifica ----------
 def decode_battery(p: bytes) -> tuple[int, bool]:
     """Risposta a CMD_BATTERY: (percentuale, in_carica)."""

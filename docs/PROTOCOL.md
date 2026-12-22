@@ -41,6 +41,8 @@ Colmi R02 / QRing (SDK "QC"): esistono progetti open source per quella famiglia.
 - Le date sono in **BCD** (`26 12 03` = 03/12/2026). Gli orari degli slot sono in **ora locale** della fascia, per
   questo va sincronizzata l'ora.
 - Risposte lunghe = piu' pacchetti, con il numero di sequenza nel byte 1 (0 = header).
+- Fine della risposta: il byte 2 dell'header dice quanti pacchetti arrivano. Per `15`, `37` e `39` il totale comprende
+  l'header; per `43` (header `43 F0 <n>`) conta solo i pacchetti dati. Il byte 1 = `FF` indica nessun dato.
 
 ## 4. Comandi del canale comandi
 

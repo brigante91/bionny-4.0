@@ -49,14 +49,18 @@ class Band:
         await self._c.disconnect()
 
     async def _chiedi(self, p: bytes, cmd: int, attesa: float = 3.0) -> list[bytes]:
-        """Invia p e raccoglie le risposte con byte 0 == cmd finche' non arrivano altri pacchetti."""
+        """Invia p e raccoglie le risposte con byte 0 == cmd: si ferma appena sono complete, altrimenti
+        (header assente o pacchetti persi) quando non arrivano altri pacchetti."""
         self.rx.clear()
         await self._c.write_gatt_char(P.CMD_WRITE, p, response=False)
         t, visti = 0.0, 0
         while t < attesa + 4:
-            await asyncio.sleep(0.4)
-            t += 0.4
-            n = sum(1 for r in self.rx if r[0] == cmd)
+            await asyncio.sleep(0.05)
+            t += 0.05
+            risposte = [r for r in self.rx if r[0] == cmd]
+            if P.response_complete(risposte):
+                break
+            n = len(risposte)
             if n != visti:
                 visti, t = n, max(0.0, attesa - 1.2)
             if n >= 1 and t >= attesa:
@@ -68,8 +72,7 @@ class Band:
         return P.decode_battery(r[0]) if r else None
 
     async def set_time(self, now: dt.datetime | None = None):
-        await self._c.write_gatt_char(P.CMD_WRITE, P.set_time(now or dt.datetime.now()), response=False)
-        await asyncio.sleep(1.5)
+        await self._chiedi(P.set_time(now or dt.datetime.now()), P.CMD_SET_TIME, 1.5)
 
     async def hr_log(self, giorno: dt.date):
         return P.decode_hr_log(await self._chiedi(P.req_hr_log(giorno), P.CMD_HR_LOG), giorno)
@@ -86,9 +89,13 @@ class Band:
         return P.decode_series(await self._chiedi(P.req_series(P.CMD_HRV_LOG, giorni_fa), P.CMD_HRV_LOG, 2.5), g)
 
     async def big_data(self, tipo: int, attesa: float = 4.0) -> bytes:
+        """Si ferma quando e' arrivata tutta la lunghezza dichiarata, al massimo dopo `attesa` secondi."""
         self.big.clear()
         await self._c.write_gatt_char(P.BIG_WRITE, P.req_big(tipo), response=False)
-        await asyncio.sleep(attesa)
+        t = 0.0
+        while t < attesa and not P.big_complete(self.big):
+            await asyncio.sleep(0.05)
+            t += 0.05
         return bytes(self.big)
 
     async def spo2(self):

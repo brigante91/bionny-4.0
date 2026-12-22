@@ -74,6 +74,31 @@ class TestSerie(unittest.TestCase):
         self.assertEqual(r[0]["ora"], dt.datetime(2026, 12, 3, 12, 0))
 
 
+class TestCompleta(unittest.TestCase):
+    def test_serie(self):
+        pp = [pk(0x37, 0, 5, 30)] + [pk(0x37, i) for i in range(1, 5)]   # 5 = header compreso
+        self.assertTrue(P.response_complete(pp))
+        self.assertFalse(P.response_complete(pp[:-1]))
+        self.assertFalse(P.response_complete(pp[:-1] + [pp[-2]]))        # un duplicato non conta
+
+    def test_passi(self):
+        pp = [pk(0x43, 0xF0, 2, 1)] + [pk(0x43, 0x26, 0x12, 0x03, 48, i, 2) for i in range(2)]   # 2 = soli dati
+        self.assertTrue(P.response_complete(pp))
+        self.assertFalse(P.response_complete(pp[:-1]))
+
+    def test_vuote(self):
+        self.assertFalse(P.response_complete([]))
+        self.assertTrue(P.response_complete([pk(0x15, 0xFF)]))
+        self.assertFalse(P.response_complete([pk(0x37, 1)]))             # header perso
+        self.assertTrue(P.response_complete([pk(0x03, 98, 0)]))
+
+    def test_big(self):
+        raw = bytes.fromhex("bc270100bf4000")
+        self.assertTrue(P.big_complete(raw))
+        self.assertFalse(P.big_complete(raw[:-1]))
+        self.assertFalse(P.big_complete(b""))
+
+
 class TestBig(unittest.TestCase):
     def test_spo2(self):
         blocco = bytearray(49)
