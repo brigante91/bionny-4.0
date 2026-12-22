@@ -122,6 +122,23 @@ Sul dispositivo testato erano gia' tutte attive di fabbrica, tranne la temperatu
 | `08` | riavvio |
 | comando di reset di fabbrica | **da non eseguire** |
 
+### 4.8 Pacchetti inviati senza una richiesta corrispondente
+
+Osservati in una cattura del traffico Bluetooth durante due sincronizzazioni. Arrivano su `6e400003`, con il solito
+formato da 16 byte e checksum valido: chi legge le risposte deve filtrarli in base al byte 0.
+
+| Pacchetto | Significato | Stato |
+|---|---|---|
+| `73 12 <passi 3 byte> <calorie 3 byte> <distanza 3 byte> ...` | totali del giorno in tempo reale | decodificato, non confrontato con l'app |
+| `73 01 00 ...` | ignoto (visto una sola volta) | non decodificato |
+| `2F F4 00 ...` | arriva insieme alla risposta a "imposta ora" (`01`); `F4` = 244 potrebbe essere la dimensione massima dei pacchetti | ipotesi |
+
+In `73 12` i tre valori sono **big-endian**, al contrario dei passi per slot (`0x43`). La distanza e' in metri. Le calorie
+sono in scala 10 volte piu' fine rispetto a `0x43`: vanno divise per 1000 per ottenere kcal. Passi e distanza cadono tra i
+totali di `0x43` letti prima e dopo, e cosi' le calorie una volta riportate alla stessa scala.
+
+Esempio sintetico: `73 12 00 03 E8 00 88 B8 00 02 BC 00 00 00 00 6E` = 1000 passi, 35 kcal, 700 m.
+
 ## 5. Canale big data
 
 Richiesta (scrivere su `de5bf72a`): `BC <tipo> 01 00 FF 00 FF`. Risposta (notify su `de5bf729`, anche spezzata in piu'
